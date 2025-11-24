@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lab Safety Game — Virtual Physics Lab</title>
+
+  <style>
+    :root {
+      --bg: #e5ecf5;
+      --lab-wall: #d9e2f2;
+      --lab-floor: #c7d0e0;
+      --card: #ffffff;
+      --accent: #2563eb;
+      --accent-soft: #e0e7ff;
+      --text: #0f172a;
+      --muted: #6b7280;
+      --danger: #ef4444;
+      --success: #10b981;
+      --radius: 16px;
+      font-family: "Inter", system-ui, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .container {
+      max-width: 900px;
+      margin: auto;
+      padding: 24px 16px 32px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .sub {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .top-bar {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .top-bar-right {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15,23,42,0.03);
+      border: 1px solid rgba(148,163,184,0.4);
+    }
+
+    .card {
+      background: var(--card);
+      padding: 20px;
+      border-radius: var(--radius);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+      margin-top: 22px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover { opacity: 0.9; }
+
+    button.ghost {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+    }
+
+    /* AVATARS (simple 2D emoji style) */
+    .avatar-row {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 14px;
+    }
+
+    .avatar {
+      width: 120px;
+      height: 120px;
+      border-radius: var(--radius);
+      background: var(--accent-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 60px;
+      cursor: pointer;
+      border: 3px solid transparent;
+      transition: 0.2s;
+    }
+
+    .avatar.selected {
+      border-color: var(--accent);
+      transform: scale(1.05);
+    }
+
+    label { font-size: 14px; font-weight: 500; }
+
+    select, input[type="number"] {
+      width: 100%;
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      border: 1px solid #d1d5db;
+      font-size: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 720px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .top-bar { flex-direction: column; align-items: flex-start; gap: 6px; }
+    }
+
+    /* GAME AREA */
+    .game-area { display: none; }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .pill {
+      background: var(--accent-soft);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .pill span { font-weight: 700; }
+
+    /* VIRTUAL PHYSICS LAB BACKDROP */
+    .lab-backdrop {
+      width: 100%;
+      height: 260px;
+      border-radius: var(--radius);
+      background: linear-gradient(to bottom, var(--lab-wall) 0%, var(--lab-wall) 58%, var(--lab-floor) 58%, var(--lab-floor) 100%);
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 0 24px rgba(15, 23, 42, 0.12);
+    }
+
+    .shelf {
+      position: absolute;
+      top: 38px;
+      width: 190px;
+      height: 12px;
+      background: #b8c0d0;
+      border-radius: 6px;
+    }
+
+    .shelf.left { left: 40px; }
+    .shelf.right { right: 40px; }
+
+    .item {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      background: #a6b0c0;
+      margin: 6px 4px;
+      display: inline-block;
+    }
+
+    .lab-table {
+      position: absolute;
+      bottom: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 82%;
+      height: 14px;
+      background: #b4bccb;
+      border-radius: 8px;
+    }
+
+    .nodes-layer { position: absolute; inset: 0; pointer-events: none; }
+
+    .node {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      border: 2px solid #94a3b8;
+      position: absolute;
+      bottom: 52px;
+      transition: box-shadow 0.2s;
+    }
+
+    .node.active {
+      box-shadow: 0 0 10px rgba(37, 99, 235, 0.9);
+    }
+
+    .player {
+      position: absolute;
+      bottom: 54px;
+      font-size: 68px;
+      transition: left 0.6s ease;
+    }
+
+    /* QUESTION AREA */
+    #questionText { margin: 0; font-size: 17px; }
+
+    #options { margin-top: 10px; }
+
+    .option {
+      background: #f1f5f9;
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      border: 1px solid #e5e7eb;
+      margin-top: 8px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .option.correct { border-color: var(--success); }
+    .option.wrong   { border-color: var(--danger); }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* MODAL (Teacher Mode + Result) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.35);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal {
+      background: #fff;
+      border-radius: 14px;
+      padding: 18px;
+      max-width: 480px;
+      width: 90%;
+      box-shadow: 0 10px 30px rgba(15,23,42,0.35);
+    }
+
+    .modal h3 { margin-top: 0; }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #d1d5db;
+      font-size: 14px;
+      resize: vertical;
+    }
+
+    .modal-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .modal-row > * { flex: 1; }
+
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Lab Safety Game</h1>
+    <div class="sub">Virtual Physics Lab • Learn basic electrical safety by playing</div>
+
+    <div class="top-bar">
+      <div>High score: <span id="highScoreSpan">0</span></div>
+      <div class="top-bar-right">
+        <button class="ghost" id="muteBtn">🔊 Sound</button>
+        <button class="ghost" id="teacherBtn">👨‍🏫 Teacher Mode</button>
+      </div>
+    </div>
+
+    <!-- =============== START SCREEN =============== -->
+    <div class="card" id="startScreen">
+      <div class="grid-2">
+        <div>
+          <h3>Choose your character</h3>
+          <div class="avatar-row" id="avatarRow">
+            <div class="avatar selected" data-char="boy">👨‍🔧</div>
+            <div class="avatar" data-char="girl">👩‍🔧</div>
+          </div>
+        </div>
+
+        <div>
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+
+          <label for="qCount" style="margin-top: 12px; display: block;">Questions per game</label>
+          <input type="number" id="qCount" min="3" max="10" value="4">
+
+          <button id="startBtn" style="margin-top: 16px; width: 100%;">Start Game</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =============== GAME SCREEN =============== -->
+    <div class="card game-area" id="gameArea">
+      <div class="status-bar">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Lives: <span id="lives">3</span></div>
+        <div class="pill">Timer: <span id="timer">--</span></div>
+      </div>
+
+      <div class="lab-backdrop" id="lab">
+        <div class="shelf left"><div class="item"></div><div class="item"></div></div>
+        <div class="shelf right"><div class="item"></div><div class="item"></div></div>
+        <div class="lab-table"></div>
+        <div class="nodes-layer" id="nodesLayer"></div>
+        <div class="player" id="player">👨‍🔧</div>
+      </div>
+
+      <div style="margin-top: 16px;">
+        <h3 id="questionText">Question will appear here</h3>
+        <div class="hint" id="hintText">Hint: -</div>
+        <div id="options"></div>
+        <button class="ghost" id="hintBtn" style="margin-top: 10px;">Show Hint</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============== BACKGROUND AUDIO =============== -->
+  <!-- Put a file named lab_ambient.mp3 in same folder, or change src. -->
+  <audio id="bgAudio" loop>
+    <source src="lab_ambient.mp3" type="audio/mpeg">
+  </audio>
+
+  <!-- =============== TEACHER MODE MODAL =============== -->
+  <div class="modal-backdrop" id="teacherModalBack">
+    <div class="modal">
+      <h3>Teacher / Instructor Mode</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:8px;">
+        Add your own questions. They are stored on this browser only (localStorage).
+      </p>
+      <label>Question</label>
+      <textarea id="t_question" rows="3"></textarea>
+
+      <label style="margin-top:8px;">Options (comma separated)</label>
+      <input type="text" id="t_options" placeholder="Shock,Heat,Noise" />
+
+      <div class="modal-row" style="margin-top:8px;">
+        <div>
+          <label>Correct Answer</label>
+          <input type="text" id="t_answer" placeholder="Shock" />
+        </div>
+        <div>
+          <label>Difficulty</label>
+          <select id="t_diff">
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+      </div>
+
+      <label style="margin-top:8px;">Hint (optional)</label>
+      <input type="text" id="t_hint" placeholder="Short hint for students" />
+
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;">
+        <button id="saveQuestionBtn">Save Question</button>
+        <button class="ghost" id="clearQuestionsBtn">Clear Added Questions</button>
+        <button class="ghost" id="closeTeacherBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============== RESULT MODAL =============== -->
+  <div class="modal-backdrop" id="resultModalBack">
+    <div class="modal">
+      <h3 id="resultTitle">Result</h3>
+      <p id="resultBody">Your score was ...</p>
+      <button id="resultOkBtn">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    // ---------- CONSTANTS ----------
+    const LS_TEACHER = 'lab_safety_teacher_questions_v1';
+    const LS_HIGH    = 'lab_safety_high_score_v1';
+
+    // ---------- BASE QUESTION BANK ----------
+    const baseBank = {
+      easy: [
+        { q: "What is the main hazard from electricity?",
+          options: ["Shock","Noise","Light"],
+          ans: "Shock",
+          hint: "It passes through the body."
+        },
+        { q: "What should you keep away from electrical equipment?",
+          options: ["Water","Plastic","Books"],
+          ans: "Water",
+          hint: "Water conducts electricity."
+        },
+        { q: "Before touching a circuit, you should:",
+          options: ["Turn off supply","Increase voltage","Pour water"],
+          ans: "Turn off supply",
+          hint: "Always remove power first."
+        },
+        { q: "You should wear footwear that is:",
+          options: ["Insulated","Wet","Metallic"],
+          ans: "Insulated",
+          hint: "Non-conducting material is safer."
+        },
+        { q: "Loose wires on the floor are:",
+          options: ["Trip hazard","Decoration","Safe"],
+          ans: "Trip hazard",
+          hint: "You might fall or damage cables."
+        }
+      ],
+      medium: [
+        { q: "What do you wear for protection?",
+          options: ["Insulated gloves","Bare hands","Woolen gloves"],
+          ans: "Insulated gloves",
+          hint: "They reduce the chance of shock."
+        },
+        { q: "What is the purpose of a third wire?",
+          options: ["Earthing","Decoration","Increase current"],
+          ans: "Earthing",
+          hint: "It gives fault current a safe path."
+        },
+        { q: "Which of these is a safe habit?",
+          options: ["Dry hands","Wet hands","Barefoot"],
+          ans: "Dry hands",
+          hint: "Water + electricity is dangerous."
+        },
+        { q: "Before repairing equipment you should:",
+          options: ["Switch off and unplug","Turn fan on","Increase current"],
+          ans: "Switch off and unplug",
+          hint: "Remove all power sources."
+        },
+        { q: "Sockets should not be:",
+          options: ["Overloaded","Labelled","Covered"],
+          ans: "Overloaded",
+          hint: "Too many plugs cause heat."
+        }
+      ],
+      hard: [
+        { q: "A short circuit usually causes:",
+          options: ["Very high current","Very low current","No change"],
+          ans: "Very high current",
+          hint: "Current prefers the low resistance path."
+        },
+        { q: "Correct fuse rating for a 5A circuit is:",
+          options: ["5A","10A","20A"],
+          ans: "5A",
+          hint: "Fuse rating should match the load."
+        },
+        { q: "Earthing helps by:",
+          options: ["Giving fault current a path","Decorating circuit","Increasing noise"],
+          ans: "Giving fault current a path",
+          hint: "Energy goes safely to ground."
+        },
+        { q: "Water on the lab floor near sockets is:",
+          options: ["Very dangerous","Good cooling","No effect"],
+          ans: "Very dangerous",
+          hint: "Water can become a live conductor."
+        }
+      ]
+    };
+
+    // ---------- STATE ----------
+    let teacherBank = loadTeacherBank();
+    let score = 0;
+    let lives = 3;
+    let qList = [];
+    let currentIndex = -1;
+    let timeLeft = 0;
+    let timerId = null;
+    let questionActive = false;
+    let currentEmoji = "👨‍🔧";
+    let highScore = Number(localStorage.getItem(LS_HIGH) || 0);
+    let muted = false;
+
+    // ---------- ELEMENTS ----------
+    const startScreen = document.getElementById('startScreen');
+    const gameArea   = document.getElementById('gameArea');
+    const avatarRow  = document.getElementById('avatarRow');
+    const difficultySel = document.getElementById('difficulty');
+    const qCountInput   = document.getElementById('qCount');
+    const startBtn      = document.getElementById('startBtn');
+
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const timerEl = document.getElementById('timer');
+    const lab     = document.getElementById('lab');
+    const nodesLayer = document.getElementById('nodesLayer');
+    const playerEl = document.getElementById('player');
+
+    const questionText = document.getElementById('questionText');
+    const hintText     = document.getElementById('hintText');
+    const optionsEl    = document.getElementById('options');
+    const hintBtn      = document.getElementById('hintBtn');
+
+    const highScoreSpan = document.getElementById('highScoreSpan');
+    const muteBtn    = document.getElementById('muteBtn');
+    const teacherBtn = document.getElementById('teacherBtn');
+    const bgAudio    = document.getElementById('bgAudio');
+
+    // teacher modal
+    const teacherModalBack  = document.getElementById('teacherModalBack');
+    const t_question  = document.getElementById('t_question');
+    const t_options   = document.getElementById('t_options');
+    const t_answer    = document.getElementById('t_answer');
+    const t_diff      = document.getElementById('t_diff');
+    const t_hint      = document.getElementById('t_hint');
+    const saveQuestionBtn   = document.getElementById('saveQuestionBtn');
+    const clearQuestionsBtn = document.getElementById('clearQuestionsBtn');
+    const closeTeacherBtn   = document.getElementById('closeTeacherBtn');
+
+    // result modal
+    const resultModalBack = document.getElementById('resultModalBack');
+    const resultTitle     = document.getElementById('resultTitle');
+    const resultBody      = document.getElementById('resultBody');
+    const resultOkBtn     = document.getElementById('resultOkBtn');
+
+    highScoreSpan.textContent = highScore;
+
+    // ---------- HELPERS ----------
+    function shuffle(arr) {
+      return arr.slice().sort(() => Math.random() - 0.5);
+    }
+
+    function mergedBankForDifficulty(diff) {
+      const base = baseBank[diff] || [];
+      const extra = teacherBank[diff] || [];
+      return base.concat(extra);
+    }
+
+    function loadTeacherBank() {
+      try {
+        const raw = localStorage.getItem(LS_TEACHER);
+        if (!raw) return { easy: [], medium: [], hard: [] };
+        const parsed = JSON.parse(raw);
+        return {
+          easy: parsed.easy || [],
+          medium: parsed.medium || [],
+          hard: parsed.hard || []
+        };
+      } catch(e) {
+        return { easy: [], medium: [], hard: [] };
+      }
+    }
+
+    function saveTeacherBank() {
+      localStorage.setItem(LS_TEACHER, JSON.stringify(teacherBank));
+    }
+
+    // ---------- GAME FLOW ----------
+    function startGame() {
+      score = 0;
+      lives = 3;
+      currentIndex = -1;
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+
+      const diff = difficultySel.value;
+      const pool = mergedBankForDifficulty(diff);
+      if (!pool.length) {
+        alert("No questions available for this difficulty. Add some in Teacher Mode.");
+        return;
+      }
+
+      let desired = parseInt(qCountInput.value, 10) || 4;
+      if (desired < 1) desired = 1;
+      if (desired > pool.length) desired = pool.length;
+
+      qList = shuffle(pool).slice(0, desired);
+
+      // show game, then layout nodes (so lab has width)
+      startScreen.style.display = 'none';
+      gameArea.style.display = 'block';
+
+      layoutNodes(qList.length);
+      playerEl.textContent = currentEmoji;
+      movePlayer(0, qList.length);
+
+      if (!muted) {
+        bgAudio.play().catch(() => {});
+      }
+
+      nextQuestion();
+    }
+
+    function layoutNodes(count) {
+      nodesLayer.innerHTML = '';
+      if (count <= 0) return;
+      const rect = lab.getBoundingClientRect();
+      const startX = 40;
+      const maxWidth = rect.width - 80;
+      for (let i = 0; i < count; i++) {
+        const node = document.createElement('div');
+        node.className = 'node';
+        const x = startX + (count === 1 ? maxWidth/2 : (i * maxWidth) / (count - 1));
+        node.style.left = x + 'px';
+        nodesLayer.appendChild(node);
+      }
+    }
+
+    function movePlayer(index, total) {
+      const rect = lab.getBoundingClientRect();
+      const startX = 40;
+      const maxWidth = rect.width - 80;
+      const x = startX + (total === 1 ? maxWidth/2 : (index * maxWidth) / (total - 1));
+      playerEl.style.left = x + 'px';
+
+      const nodes = nodesLayer.querySelectorAll('.node');
+      nodes.forEach((n,i) => n.classList.toggle('active', i === index));
+    }
+
+    function nextQuestion() {
+      currentIndex++;
+      if (currentIndex >= qList.length) {
+        win();
+        return;
+      }
+
+      const qObj = qList[currentIndex];
+      questionActive = true;
+
+      questionText.textContent = qObj.q;
+      hintText.textContent = 'Hint: -';
+      optionsEl.innerHTML = '';
+
+      const shuffledOptions = shuffle(qObj.options);
+      shuffledOptions.forEach(opt => {
+        const div = document.createElement('div');
+        div.className = 'option';
+        div.textContent = opt;
+        div.onclick = () => selectAnswer(opt, qObj, div);
+        optionsEl.appendChild(div);
+      });
+
+      movePlayer(currentIndex, qList.length);
+      startTimer(15);
+    }
+
+    function selectAnswer(answer, qObj, clickedEl) {
+      if (!questionActive) return;
+      questionActive = false;
+      stopTimer();
+
+      const children = Array.from(optionsEl.children);
+      children.forEach(el => {
+        if (el.textContent === qObj.ans) el.classList.add('correct');
+        if (el === clickedEl && answer !== qObj.ans) el.classList.add('wrong');
+      });
+
+      if (answer === qObj.ans) {
+        score += 10;
+        scoreEl.textContent = score;
+        setTimeout(nextQuestion, 700);
+      } else {
+        lives--;
+        livesEl.textContent = lives;
+        flashShock();
+        setTimeout(() => {
+          if (lives <= 0) lose(); else nextQuestion();
+        }, 700);
+      }
+    }
+
+    function startTimer(seconds) {
+      clearInterval(timerId);
+      timeLeft = seconds;
+      timerEl.textContent = timeLeft + 's';
+      timerId = setInterval(() => {
+        timeLeft--;
+        if (timeLeft <= 0) {
+          timerEl.textContent = '0s';
+          clearInterval(timerId);
+          if (!questionActive) return;
+          questionActive = false;
+          lives--;
+          livesEl.textContent = lives;
+          flashShock();
+          setTimeout(() => {
+            if (lives <= 0) lose(); else nextQuestion();
+          }, 700);
+        } else {
+          timerEl.textContent = timeLeft + 's';
+        }
+      }, 1000);
+    }
+
+    function stopTimer() {
+      clearInterval(timerId);
+      timerId = null;
+      timerEl.textContent = '--';
+    }
+
+    function flashShock() {
+      const original = document.body.style.background;
+      document.body.style.background = '#ffe5e5';
+      setTimeout(() => {
+        document.body.style.background = 'var(--bg)';
+      }, 180);
+    }
+
+    function updateHighScore() {
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem(LS_HIGH, String(highScore));
+        highScoreSpan.textContent = highScore;
+        return true;
+      }
+      return false;
+    }
+
+    function showResultModal(title, body) {
+      resultTitle.textContent = title;
+      resultBody.textContent = body;
+      resultModalBack.style.display = 'flex';
+    }
+
+    function win() {
+      stopTimer();
+      const newBest = updateHighScore();
+      const msg = newBest
+        ? `You completed the circuit!\nNew High Score: ${score}`
+        : `You completed the circuit!\nScore: ${score}`;
+      showResultModal('🎉 You Win!', msg);
+    }
+
+    function lose() {
+      stopTimer();
+      const newBest = updateHighScore();
+      const msg = newBest
+        ? `Game over.\nNew High Score: ${score}`
+        : `Game over.\nFinal Score: ${score}`;
+      showResultModal('⚡ Game Over', msg);
+    }
+
+    function resetGame() {
+      location.reload();
+    }
+
+    // ---------- EVENTS ----------
+    startBtn.addEventListener('click', startGame);
+
+    avatarRow.addEventListener('click', e => {
+      const box = e.target.closest('.avatar');
+      if (!box) return;
+      document.querySelectorAll('.avatar').forEach(a => a.classList.remove('selected'));
+      box.classList.add('selected');
+      currentEmoji = box.dataset.char === 'girl' ? '👩‍🔧' : '👨‍🔧';
+      playerEl.textContent = currentEmoji;
+    });
+
+    hintBtn.addEventListener('click', () => {
+      if (!qList[currentIndex]) return;
+      hintText.textContent = 'Hint: ' + (qList[currentIndex].hint || 'No hint available');
+    });
+
+    window.addEventListener('resize', () => {
+      if (qList.length > 0) {
+        layoutNodes(qList.length);
+        movePlayer(Math.max(0, currentIndex), qList.length);
+      }
+    });
+
+    // Sound control
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      if (muted) {
+        bgAudio.pause();
+        muteBtn.textContent = '🔇 Muted';
+      } else {
+        bgAudio.play().catch(() => {});
+        muteBtn.textContent = '🔊 Sound';
+      }
+    });
+
+    // Teacher Mode
+    teacherBtn.addEventListener('click', () => {
+      teacherModalBack.style.display = 'flex';
+    });
+
+    closeTeacherBtn.addEventListener('click', () => {
+      teacherModalBack.style.display = 'none';
+    });
+
+    saveQuestionBtn.addEventListener('click', () => {
+      const q = t_question.value.trim();
+      const opts = t_options.value.split(',').map(s => s.trim()).filter(Boolean);
+      const ans = t_answer.value.trim();
+      const diff = t_diff.value;
+      const hint = t_hint.value.trim();
+
+      if (!q || opts.length < 2 || !ans) {
+        alert('Please enter question, at least 2 options, and correct answer.');
+        return;
+      }
+      if (!opts.includes(ans)) {
+        alert('Correct answer must be exactly one of the options.');
+        return;
+      }
+
+      teacherBank[diff] = teacherBank[diff] || [];
+      teacherBank[diff].push({ q, options: opts, ans, hint });
+      saveTeacherBank();
+
+      t_question.value = '';
+      t_options.value  = '';
+      t_answer.value   = '';
+      t_hint.value     = '';
+
+      alert('Question saved for ' + diff + ' difficulty.');
+    });
+
+    clearQuestionsBtn.addEventListener('click', () => {
+      if (!confirm('Clear all added teacher questions?')) return;
+      teacherBank = { easy: [], medium: [], hard: [] };
+      saveTeacherBank();
+      alert('Teacher questions cleared.');
+    });
+
+    // Result modal
+    resultOkBtn.addEventListener('click', () => {
+      resetGame();
+    });
+
+    // On first load, small tip
+    if (!localStorage.getItem('lab_safety_game_seen_tip')) {
+      localStorage.setItem('lab_safety_game_seen_tip', '1');
+      alert('Tip: Choose character, difficulty, number of questions, then press Start. Use Teacher Mode to add your own questions.');
+    }
+  </script>
+</body>
+</html>
